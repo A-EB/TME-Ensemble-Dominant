@@ -1,37 +1,87 @@
-# Guide d'utilisation du TME : Ensemble Dominant (ANET)
+# 🛰️ Ensemble Dominant dans les graphes géométriques
 
-## 1. Contenu du dossier
+TME du cours **ANET** (M2 Informatique, Sorbonne Université). Dans ce projet, je cherche des heuristiques pour calculer un **ensemble dominant le plus petit possible** dans un graphe géométrique (*unit disk graph*), en Java.
+
+## Le problème
+
+On me donne un ensemble de points dans le plan et un seuil `edgeThreshold`. Deux points sont reliés si leur distance euclidienne est inférieure ou égale à ce seuil.
+
+Je dois trouver un sous-ensemble **D** de points tel que **chaque point** du graphe soit :
+- soit dans D ;
+- soit voisin d'un point de D.
+
+L'image que je garde en tête, ce sont des antennes : chaque point de D couvre un disque de rayon `edgeThreshold`, et je veux couvrir tous les points avec le moins d'antennes possible.
+
+Trouver le minimum exact est NP-difficile. Je travaille donc avec des heuristiques et je compare deux choses : la taille de D (le score, plus petit = meilleur) et le temps de calcul.
+
+## Avancement
+
+| Partie | Méthode | État |
+|---|---|---|
+| 1 | Glouton | ✅ Fait |
+| 2 | Local search naïf (règles k = 1 et k = 2) | ✅ Fait |
+| 3 | Règle k = 3 avec élagage géométrique (`break` / `continue`) | 🚧 En cours |
+| 4 | Découpage du plan (inspiré de Nieberg, Hurink et Kern, 2008) | 🚧 À faire |
+
+## Ce que j'ai implémenté
+
+### 1. Glouton
+
+Tant qu'il reste des points non couverts, j'ajoute à D le point qui couvre le plus de points **encore non couverts**, puis je retire de la liste tous les points de son disque.
+
+Le résultat est toujours valide et rapide à obtenir. En revanche, le glouton ne revient jamais sur ses choix : les premières antennes sont posées sans savoir ce qui viendra après, donc il en reste certaines en trop.
+
+### 2. Local search naïf
+
+Je pars du résultat du glouton, déjà valide, et je l'améliore tant que je peux appliquer une de ces règles :
+
+- **k = 1** : si je peux enlever un sommet de D sans qu'aucun point perde sa couverture, je l'enlève.
+- **k = 2** : si je peux remplacer deux sommets `a` et `b` de D par un seul point `v` hors de D en gardant tout couvert, je fais le remplacement.
+
+Après chaque amélioration, je recommence depuis le début. Je m'arrête quand un tour complet ne trouve plus rien (optimum local). Chaque amélioration retire exactement un sommet de D, donc la recherche termine forcément.
+
+Pour accélérer la vérification, je ne revérifie pas tous les points. Seuls ceux du disque de `a` ou de `b` peuvent perdre leur couverture. Je calcule donc les **points perdus** (couverts uniquement par `a` et `b`) avec `lostPoints`, puis je vérifie que le disque de `v` les contient tous avec `coversAll`.
+
+## Résultats
+
+J'ai mesuré ces résultats sur 5 nuages aléatoires de 1000 points avec un seuil de 55 :
+
+| | Glouton | Glouton + local search |
+|---|---|---|
+| Taille de D | 85 à 95 | 76 à 81 (≈ −15 %) |
+| Temps par instance | ≈ 0,15 s | ≈ 1,3 à 2,8 s |
+
+Le local search réduit D d'environ 15 %, mais il est plus de 10 fois plus lent. C'est ce que je veux corriger dans les parties 3 et 4 : la règle naïve teste toutes les paires de sommets, même celles trop éloignées pour qu'un seul point puisse les remplacer.
+
+## Structure du projet
 
 ```
-TME_domSetDiskGraphs_20261130/
-├── build.xml                  ← fichier Ant : compile et lance tout
-├── input.points               ← les points affichés par le viewer (un point "x y" par ligne)
-├── jars/supportGUI.jar        ← code du prof : viewer, évaluateur, générateur (on n'y touche pas)
-├── META-INF/MANIFEST.MF
-└── src/algorithms/DefaultTeam.java   ← LE SEUL fichier à modifier
+├── build.xml                          # fichier Ant (compilation et lancement)
+├── input.points                       # points chargés par le viewer
+├── jars/supportGUI.jar                # viewer et évaluateur fournis par l'enseignant
+└── src/algorithms/DefaultTeam.java    # mon code : calculDominatingSet(...)
 ```
 
-On écrit uniquement la méthode `calculDominatingSet(points, edgeThreshold)` dans `DefaultTeam.java`. Le jar du prof l'appelle, puis vérifie et affiche le résultat.
+## Lancer le projet
 
-## 2. Prérequis
+Il faut un JDK et Ant.
 
-- Un JDK (Java) et **Ant**.
-  - Linux : `sudo apt install default-jdk ant`
-  - Mac : `brew install ant`
-- Toutes les commandes se lancent **depuis le dossier du TME**.
+```bash
+ant run
+```
 
-## 3. Les commandes Ant (`build.xml`)
+Une fenêtre s'ouvre avec 1000 points et un seuil de 55. Dans le viewer :
 
-| Commande | Effet |
+| Touche | Action |
 |---|---|
-| `ant` ou `ant compile` | Compile `src/` dans le dossier `javabeans/` |
-| `ant run` | Compile puis ouvre le **viewer** (1000 points, seuil 55). **C'est la commande principale** |
-| `ant rand` | Génère un nouveau `input.points` aléatoire |
-| `ant goTest` | Lance l'évaluateur sur les tests (voir le bug au §6) |
-| `ant clean` | Supprime `javabeans/` et les fichiers `*~` |
-| `ant dist` | Emballe le dossier dans un `.jar` (pour le rendu) |
+| `d` | lance mon algorithme sur les points affichés |
+| `g` | lance mon algorithme sur les 100 instances de test de l'enseignant |
+| `r` | génère un nouveau nuage de points |
+| `h` `j` `k` `l` | déplace les points |
 
-### Sans Ant
+Le viewer affiche **QC: OK!** si mon ensemble est bien dominant, la taille de D et le temps de calcul. Avec `g`, il affiche le nombre d'échecs (`Total fails`) et la taille moyenne de D (`Average score`).
+
+Sans Ant :
 
 ```bash
 mkdir -p javabeans
@@ -39,119 +89,8 @@ javac -cp "jars/*" -d javabeans src/algorithms/DefaultTeam.java
 java -cp "javabeans:jars/*" supportGUI.DiskGraphsViewer -nbPoints 1000 -edgeThreshold 55
 ```
 
-Sous Windows, remplacer `:` par `;` dans le classpath.
+> Les instances de test sont téléchargées depuis le site de l'enseignant : il faut une connexion Internet pour la touche `g`.
 
-## 4. Utiliser le viewer (`ant run`)
+## Référence
 
-### Touches clavier
-
-| Touche | Action |
-|---|---|
-| `d` | Lance **ton** `calculDominatingSet` sur les points affichés |
-| `g` | Lance ton algo sur les **100 tests** du prof |
-| `r` | Génère un nouveau nuage de points |
-| `h` `j` `k` `l` | Déplace les points |
-
-### Lire le résultat
-
-Après `d` :
-- **QC: OK!** : ton ensemble couvre bien tous les points. **QC: KO...** : il manque des points couverts.
-- **Taille de l'ensemble** : |D|, c'est le score (**plus petit = meilleur**).
-- **Temps de calcul** : en millisecondes.
-
-Après `g` :
-- **Total fails** : nombre de tests où ton résultat n'est pas un ensemble dominant (ou où ton code a planté). L'objectif est **0**.
-- **Average score** : taille moyenne de D sur les tests réussis. **NaN** veut dire 0 test réussi (division 0/0).
-
-> L'évaluateur du prof (`Evaluator.isValide`) vérifie seulement que chaque point est à distance ≤ seuil d'un point de ton résultat. Le score, c'est simplement `résultat.size()`.
-
-## 5. Démarche de travail
-
-1. Modifier `calculDominatingSet` dans `DefaultTeam.java`.
-2. `ant run`
-3. Appuyer sur **`d`** : vérifier **QC: OK!** et noter la taille.
-4. Appuyer sur **`g`** : vérifier **Total fails: 0** et noter l'**Average score**.
-5. Recommencer avec une meilleure heuristique.
-
-Note ton Average score et ton temps à chaque partie pour pouvoir comparer.
-
-## 6. Pièges rencontrés
-
-### a) Le canevas d'origine ne calcule rien
-
-Le fichier fourni contient un bloc entre `//REMOVE >>>>>` et `//<<<<< REMOVE` qui renvoie juste les points moins le premier tiers. **À supprimer** et remplacer par ton algorithme.
-
-### b) `readFromFile = true` → 100 fails
-
-```java
-boolean readFromFile=true;
-if (readFromFile) return readFromFile("output0.points");
-```
-
-Avec `true`, la fonction **renvoie un fichier sauvegardé au lieu de calculer**. Si le fichier n'existe pas (message *Input file not found.*), elle renvoie une **liste vide**, donc fail sur tous les tests et Average score = NaN. → Supprimer ces lignes ou mettre `false`.
-
-### c) `saveToFile` pendant les tests
-
-`saveToFile("output", result)` crée un nouveau fichier `outputN.points` **à chaque appel**. Avec `g`, ça crée 100 fichiers. Ne l'appeler que si tu veux garder un résultat précis.
-
-### d) `ant goTest` → classe introuvable
-
-`build.xml` lance `algorithms.TestBedEvaluator`, mais dans le jar la classe s'appelle `supportGUI.TestBedEvaluator`. Si tu as une erreur *class not found*, corrige la ligne dans `build.xml` :
-
-```xml
-<java classname="supportGUI.TestBedEvaluator" classpath="${build}/:jars/*" fork="true">
-```
-
-La touche `g` dans le viewer fait le même travail, sans ce problème.
-
-### e) Les tests viennent d'Internet
-
-Les tests sont téléchargés depuis le site du prof (`perso.lip6.fr/binh-minh.bui-xuan/...`). Il faut donc une connexion. Sur les machines **PPTI** de la fac, décommenter `-proxyPPTI` dans la cible `run` de `build.xml` pour passer par le proxy de l'université.
-
-## 7. Où en est le code
-
-### Partie 1 : Glouton ✅
-
-Tant qu'il reste des points non couverts (`rest`), on ajoute à D le point qui couvre le plus de points **non couverts**, puis on retire de `rest` tout ce qu'il couvre.
-
-- Toujours valide, rapide (≈ 0,15 s pour 1000 points).
-- Ne revient jamais sur ses choix, donc laisse des antennes en trop.
-
-### Partie 2 : Local search naïf ✅
-
-On part du résultat du glouton (déjà valide) et on l'améliore :
-
-```
-improved = true
-tant que improved :
-    improved = false
-    Règle k=1 : si un sommet a de D peut être enlevé sans perdre de couverture → on l'enlève, improved = true, on recommence
-    Règle k=2 : si deux sommets a, b de D peuvent être remplacés par un point v hors de D → on remplace, improved = true, on recommence
-fin quand un tour entier ne trouve rien (optimum local)
-```
-
-Fonctions utiles :
-- `lostPoints(points, others, a, b, t)` : les points du disque de `a` ou `b` qui ne sont couverts par **aucune autre** antenne. Les points loin de `a` et `b` sont sautés avec `continue`, puisque leur couverture ne dépend pas de `a` ni de `b`.
-- `coversAll(v, lost, t)` : est-ce que le disque de `v` contient tous les points perdus ?
-
-Résultats mesurés sur 5 nuages aléatoires de 1000 points (seuil 55), pas sur les tests du prof :
-
-| | Glouton | Glouton + local search |
-|---|---|---|
-| \|D\| | 85 à 95 | 76 à 81 (≈ −15 %) |
-| Temps | ≈ 0,15 s | ≈ 1,3 à 2,8 s |
-
-Avec `g` sur 100 tests, il faut compter quelques minutes.
-
-### Parties 3 et 4 : à faire
-
-- **Partie 3** : règle k = 3 (3 sommets → 2) avec des `break`/`continue` géométriques pour ne pas tester les triplets trop éloignés.
-- **Partie 4** : découper le plan en morceaux (idée de Nieberg, Hurink et Kern) pour faire la recherche localement, puis mesurer le gain de temps.
-
-## 8. Rappel Java : `continue` et `break`
-
-| Instruction | Effet |
-|---|---|
-| `continue` | Abandonne **ce tour** de boucle et passe à l'élément suivant |
-| `break` | Sort **complètement** de la boucle |
-| `break search;` | Sort de la boucle étiquetée `search:` (utile pour sortir de plusieurs boucles imbriquées) |
+T. Nieberg, J. Hurink, W. Kern. *Approximation schemes for wireless networks*. ACM Transactions on Algorithms, 2008.
